@@ -1,6 +1,8 @@
 ﻿#include "WindowsEngine.h"
 
 #include "../../Config/EngineRenderConfig.h"
+#include "../../Mesh/BoxMesh.h"
+#include "../../Rendering/Core/Rendering.h"
 #include "../Engine/Debug/EngineDebug.h"
 #if defined(_WIN32)
 #include "WindowsMessageProcessing.h"
@@ -48,102 +50,28 @@ int FWindowsEngine::Init(const FWinMainCommandParameters& InParameters)
     {
         return -1;
     }
+    if (!PostInitDirect3D())
+    {
+        return -1;
+    }
     EG_LOG("Engine Initializing Complete!")
     return 0;
 }
 
-void FWindowsEngine::InitViewport()
-{
-    ViewportInfo.TopLeftX = 0;
-    ViewportInfo.TopLeftY = 0;
-    ViewportInfo.Width = FEngineRenderConfig::GetEngineRenderConfig()->ScreenWidth;
-    ViewportInfo.Height = FEngineRenderConfig::GetEngineRenderConfig()->ScreenHeight;
-    ViewportInfo.MinDepth = 0.0f;
-    ViewportInfo.MaxDepth = 1.0f;
-    ScissorRect.bottom = ViewportInfo.TopLeftY + ViewportInfo.Height;
-    ScissorRect.right = ViewportInfo.TopLeftX + ViewportInfo.Width;
-    ScissorRect.left = ViewportInfo.TopLeftX;
-    ScissorRect.top = ViewportInfo.TopLeftY;
-}
 
 int FWindowsEngine::PostInit()
 {
-    WaitForGPUCommandQueueComplete();
-    for(ComPtr<ID3D12Resource> SwapChainBuffer : SwapChainBuffers)
-    {
-        SwapChainBuffer.Reset();
-    }
-    DepthStencilBuffer.Reset();
-    SwapChain->ResizeBuffers(
-        FEngineRenderConfig::GetEngineRenderConfig()->SwapChainBufferCount,
-        FEngineRenderConfig::GetEngineRenderConfig()->ScreenWidth,
-        FEngineRenderConfig::GetEngineRenderConfig()->ScreenHeight,
-        BackBufferFormat,
-        DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH);
-
-    D3D12_CPU_DESCRIPTOR_HANDLE RTVHeapHandle = RTVDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
-    RTVHeapIncrementSize = D3DDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV); // 描述符堆增量大小，设备固定值，DX-32bytes，AMD-40Bytes
-    for (UINT i = 0; i < FEngineRenderConfig::GetEngineRenderConfig()->SwapChainBufferCount; i++)
-    {
-        SwapChain->GetBuffer(i, IID_PPV_ARGS(&SwapChainBuffers[i]));
-        D3DDevice->CreateRenderTargetView(SwapChainBuffers[i].Get(), nullptr, RTVHeapHandle);
-        RTVHeapHandle.ptr += RTVHeapIncrementSize;
-    }
-    //
-    D3D12_RESOURCE_DESC ResourceDesc;
-    ResourceDesc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
-    ResourceDesc.DepthOrArraySize = 1;
-    ResourceDesc.Width = FEngineRenderConfig::GetEngineRenderConfig()->ScreenWidth;
-    ResourceDesc.Height = FEngineRenderConfig::GetEngineRenderConfig()->ScreenHeight;
-    ResourceDesc.Alignment = 0;
-    ResourceDesc.MipLevels = 1;
-    ResourceDesc.Format = DepthStencilFormat;
-    ResourceDesc.SampleDesc.Count = bEnableMSAA4x ? 4 : 1;
-    ResourceDesc.SampleDesc.Quality = bEnableMSAA4x ? MSAA4xNumQualityLevels - 1 : 0;
-    ResourceDesc.Flags = D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
-    ResourceDesc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+    ANALYSIS_HRESULT(D3DCommandList->Reset(D3DCommandAllocator.Get(), nullptr));
     
-    D3D12_CLEAR_VALUE OptimizedClearValue;
-    OptimizedClearValue.Format = DepthStencilFormat;
-    OptimizedClearValue.DepthStencil.Depth = 1.0f;
-    OptimizedClearValue.DepthStencil.Stencil = 0;
-    /*
-     * CreateCommittedResource 是 DX12 里创建 GPU 资源的核心函数。在 DX11 里对应 CreateBuffer / CreateTexture2D 等一整套函数，DX12 都统一走这一个入口。
-     */
-   D3D12_HEAP_PROPERTIES HeapProperties = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_DEFAULT);
-   HRESULT DSBCreateResult = D3DDevice->CreateCommittedResource(
-        &HeapProperties,
-        D3D12_HEAP_FLAG_NONE,
-        &ResourceDesc,
-        D3D12_RESOURCE_STATE_COMMON,
-        &OptimizedClearValue,
-        IID_PPV_ARGS(&DepthStencilBuffer));
-
-    if(FAILED(DSBCreateResult))
     {
-        EG_LOG_ERROR("Error: DepthStencilBuffer FWindowsEngine Failed")
-        ANALYSIS_HRESULT(DSBCreateResult);
-        return -1;
+        //
+        FBoxMesh* BoxMesh = new FBoxMesh();
     }
-    D3D12_DEPTH_STENCIL_VIEW_DESC DSVDesc;
-    DSVDesc.Format = DepthStencilFormat;
-    DSVDesc.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
-    DSVDesc.Flags = D3D12_DSV_FLAG_NONE;
-    DSVDesc.Texture2D.MipSlice = 0;
-    
-    D3D12_CPU_DESCRIPTOR_HANDLE DSVHeapHandle = DSVDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
-    D3DDevice->CreateDepthStencilView(DepthStencilBuffer.Get(), &DSVDesc, DSVHeapHandle);
 
-    D3D12_RESOURCE_BARRIER Barrier = CD3DX12_RESOURCE_BARRIER::Transition(
-    DepthStencilBuffer.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_DEPTH_WRITE);
-    D3DCommandList->ResourceBarrier(1, &Barrier);
     D3DCommandList->Close();
-
+    ANALYSIS_HRESULT(D3DCommandList->Close());
     ID3D12CommandList* CommandLists[] = { D3DCommandList.Get() };
     D3DCommandQueue->ExecuteCommandLists(_countof(CommandLists), CommandLists);
-
-    //Init Viewport
-    InitViewport();
     WaitForGPUCommandQueueComplete();
     EG_LOG("Engine post Initializing Complete!")
     return 0;
@@ -173,6 +101,11 @@ void FWindowsEngine::Tick(float DeltaTime)
         true,
         &CurrentDepthStencilBufferView);
 
+    for (const auto& element : IRenderingInterface::RenderingInterfaces)
+    {
+        element->Draw(DeltaTime);
+    }
+    
     {
         D3D12_RESOURCE_BARRIER Barrier = CD3DX12_RESOURCE_BARRIER::Transition(GetCurrentSwapBuffer(),
            D3D12_RESOURCE_STATE_RENDER_TARGET, D3D12_RESOURCE_STATE_PRESENT);
@@ -219,7 +152,12 @@ void FWindowsEngine::WaitForGPUCommandQueueComplete()
     {
         D3DFence->SetEventOnCompletion(CurrentFenceIndex, FenceEvent);
         //阻塞等待GPU
-        WaitForSingleObject(FenceEvent, INFINITE);
+        DWORD WaitResult = WaitForSingleObject(FenceEvent, 12000);
+        if(WaitResult == WAIT_TIMEOUT)
+        {
+            EG_LOG_ERROR("Engine Waiting for Fence Completion Timeout!")
+            assert(0);
+        }
         ResetEvent(FenceEvent);
     }
 }
@@ -382,6 +320,102 @@ bool FWindowsEngine::InitDirect3D()
     DSVDesc.NodeMask = 0;
     D3DDevice->CreateDescriptorHeap(&DSVDesc, IID_PPV_ARGS(&DSVDescriptorHeap));
     return true;
+}
+
+bool FWindowsEngine::PostInitDirect3D()
+{
+    WaitForGPUCommandQueueComplete();
+    ANALYSIS_HRESULT(D3DCommandList->Reset(D3DCommandAllocator.Get(), nullptr));
+    for(ComPtr<ID3D12Resource> SwapChainBuffer : SwapChainBuffers)
+    {
+        SwapChainBuffer.Reset();
+    }
+    DepthStencilBuffer.Reset();
+    SwapChain->ResizeBuffers(
+        FEngineRenderConfig::GetEngineRenderConfig()->SwapChainBufferCount,
+        FEngineRenderConfig::GetEngineRenderConfig()->ScreenWidth,
+        FEngineRenderConfig::GetEngineRenderConfig()->ScreenHeight,
+        BackBufferFormat,
+        DXGI_SWAP_CHAIN_FLAG_ALLOW_MODE_SWITCH);
+
+    D3D12_CPU_DESCRIPTOR_HANDLE RTVHeapHandle = RTVDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
+    RTVHeapIncrementSize = D3DDevice->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_RTV); // 描述符堆增量大小，设备固定值，DX-32bytes，AMD-40Bytes
+    for (UINT i = 0; i < FEngineRenderConfig::GetEngineRenderConfig()->SwapChainBufferCount; i++)
+    {
+        SwapChain->GetBuffer(i, IID_PPV_ARGS(&SwapChainBuffers[i]));
+        D3DDevice->CreateRenderTargetView(SwapChainBuffers[i].Get(), nullptr, RTVHeapHandle);
+        RTVHeapHandle.ptr += RTVHeapIncrementSize;
+    }
+    //
+    D3D12_RESOURCE_DESC ResourceDesc;
+    ResourceDesc.Dimension = D3D12_RESOURCE_DIMENSION_TEXTURE2D;
+    ResourceDesc.DepthOrArraySize = 1;
+    ResourceDesc.Width = FEngineRenderConfig::GetEngineRenderConfig()->ScreenWidth;
+    ResourceDesc.Height = FEngineRenderConfig::GetEngineRenderConfig()->ScreenHeight;
+    ResourceDesc.Alignment = 0;
+    ResourceDesc.MipLevels = 1;
+    ResourceDesc.Format = DepthStencilFormat;
+    ResourceDesc.SampleDesc.Count = bEnableMSAA4x ? 4 : 1;
+    ResourceDesc.SampleDesc.Quality = bEnableMSAA4x ? MSAA4xNumQualityLevels - 1 : 0;
+    ResourceDesc.Flags = D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
+    ResourceDesc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
+    
+    D3D12_CLEAR_VALUE OptimizedClearValue;
+    OptimizedClearValue.Format = DepthStencilFormat;
+    OptimizedClearValue.DepthStencil.Depth = 1.0f;
+    OptimizedClearValue.DepthStencil.Stencil = 0;
+    /*
+     * CreateCommittedResource 是 DX12 里创建 GPU 资源的核心函数。在 DX11 里对应 CreateBuffer / CreateTexture2D 等一整套函数，DX12 都统一走这一个入口。
+     */
+   D3D12_HEAP_PROPERTIES HeapProperties = CD3DX12_HEAP_PROPERTIES(D3D12_HEAP_TYPE_DEFAULT);
+   HRESULT DSBCreateResult = D3DDevice->CreateCommittedResource(
+        &HeapProperties,
+        D3D12_HEAP_FLAG_NONE,
+        &ResourceDesc,
+        D3D12_RESOURCE_STATE_COMMON,
+        &OptimizedClearValue,
+        IID_PPV_ARGS(&DepthStencilBuffer));
+
+    if(FAILED(DSBCreateResult))
+    {
+        EG_LOG_ERROR("Error: DepthStencilBuffer FWindowsEngine Failed")
+        ANALYSIS_HRESULT(DSBCreateResult);
+        return false;
+    }
+    D3D12_DEPTH_STENCIL_VIEW_DESC DSVDesc;
+    DSVDesc.Format = DepthStencilFormat;
+    DSVDesc.ViewDimension = D3D12_DSV_DIMENSION_TEXTURE2D;
+    DSVDesc.Flags = D3D12_DSV_FLAG_NONE;
+    DSVDesc.Texture2D.MipSlice = 0;
+    
+    D3D12_CPU_DESCRIPTOR_HANDLE DSVHeapHandle = DSVDescriptorHeap->GetCPUDescriptorHandleForHeapStart();
+    D3DDevice->CreateDepthStencilView(DepthStencilBuffer.Get(), &DSVDesc, DSVHeapHandle);
+
+    D3D12_RESOURCE_BARRIER Barrier = CD3DX12_RESOURCE_BARRIER::Transition(
+    DepthStencilBuffer.Get(), D3D12_RESOURCE_STATE_COMMON, D3D12_RESOURCE_STATE_DEPTH_WRITE);
+    D3DCommandList->ResourceBarrier(1, &Barrier);
+    D3DCommandList->Close();
+
+    ID3D12CommandList* CommandLists[] = { D3DCommandList.Get() };
+    D3DCommandQueue->ExecuteCommandLists(_countof(CommandLists), CommandLists);
+
+    //Init Viewport
+    InitViewport();
+    WaitForGPUCommandQueueComplete();
+    return true;
+}
+void FWindowsEngine::InitViewport()
+{
+    ViewportInfo.TopLeftX = 0;
+    ViewportInfo.TopLeftY = 0;
+    ViewportInfo.Width = FEngineRenderConfig::GetEngineRenderConfig()->ScreenWidth;
+    ViewportInfo.Height = FEngineRenderConfig::GetEngineRenderConfig()->ScreenHeight;
+    ViewportInfo.MinDepth = 0.0f;
+    ViewportInfo.MaxDepth = 1.0f;
+    ScissorRect.bottom = ViewportInfo.TopLeftY + ViewportInfo.Height;
+    ScissorRect.right = ViewportInfo.TopLeftX + ViewportInfo.Width;
+    ScissorRect.left = ViewportInfo.TopLeftX;
+    ScissorRect.top = ViewportInfo.TopLeftY;
 }
 #endif 
 

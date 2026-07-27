@@ -87,10 +87,14 @@ int Exit(FEngine* InEngine)
 //   - hPrevInstance : 不再使用，始终为 nullptr (Win32 历史遗留)
 //   - lpCmdLine     : 命令行参数字符串（不含程序名）
 //   - nCmdShow      : 窗口显示方式（最大化/最小化/正常等）
+
+FEngine* Engine = nullptr;
+
 int WINAPI WinMain(_In_ HINSTANCE hInstance,_In_opt_ HINSTANCE hPrevInstance,_In_ LPSTR lpCmdLine,_In_ int nCmdShow)
 {
     int ReturnValue = 0;
-    if(FEngine* Engine = FEngineFactory::CreateFEngine())
+    Engine = FEngineFactory::CreateFEngine();
+    if(Engine)
     {
         ReturnValue = Init(Engine,hInstance,hPrevInstance,lpCmdLine,nCmdShow);
 

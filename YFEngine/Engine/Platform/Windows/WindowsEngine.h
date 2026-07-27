@@ -1,8 +1,10 @@
 ﻿#pragma once
 #if defined(_WIN32)
 #include "../../Core/Engine.h"
+
 class FWindowsEngine : public FEngine
 {
+    friend struct IRenderingInterface;
 public:
     FWindowsEngine();
     ~FWindowsEngine();
@@ -26,6 +28,7 @@ protected:
 private:
     bool InitWindows(const FWinMainCommandParameters& InParameters);
     bool InitDirect3D();
+    bool PostInitDirect3D();
     void InitViewport();
 
 protected:

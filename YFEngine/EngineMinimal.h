@@ -17,5 +17,9 @@
 #include <DirectXColors.h>
 #include <DirectXCollision.h>
 
+//#include "Engine/Core/Engine.h"
+#include "Engine/Debug/EngineDebug.h"
 using namespace Microsoft::WRL;
 using namespace std;
+
+extern class FEngine* Engine;
