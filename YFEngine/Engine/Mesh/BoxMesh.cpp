@@ -2,6 +2,7 @@
 
 FBoxMesh::FBoxMesh(): FMesh()
 {
+
 }
 
 void FBoxMesh::Init()
@@ -9,9 +10,19 @@ void FBoxMesh::Init()
     FMesh::Init();
 }
 
+void FBoxMesh::PreDraw(float DeltaTime)
+{
+    FMesh::PreDraw(DeltaTime);
+}
+
 void FBoxMesh::Draw(float DeltaTime)
 {
     FMesh::Draw(DeltaTime);
+}
+
+void FBoxMesh::PostDraw(float DeltaTime)
+{
+    FMesh::PostDraw(DeltaTime);
 }
 
 void FBoxMesh::BuildMesh(const FMeshRenderingData& InRenderingData)
@@ -19,7 +30,7 @@ void FBoxMesh::BuildMesh(const FMeshRenderingData& InRenderingData)
     FMesh::BuildMesh(InRenderingData);
 }
 
-FBoxMesh* FBoxMesh::Create()
+FMesh* FBoxMesh::Create()
 {
     constexpr float S = 1.0f;
     const DirectX::XMFLOAT4 White = DirectX::XMFLOAT4(1, 1, 1, 1);
@@ -77,8 +88,7 @@ FBoxMesh* FBoxMesh::Create()
         20,21,22, 20,22,23,      // Bottom
     };
 
-    FBoxMesh* BoxMesh = new FBoxMesh();
-    BoxMesh->BuildMesh(Data);
-    BoxMesh->Init();
+
+    FMesh* BoxMesh = FMesh::Create(Data);
     return BoxMesh;
 }

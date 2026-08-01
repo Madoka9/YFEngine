@@ -13,6 +13,7 @@ FWindowsEngine::FWindowsEngine()
         CurrentBufferIndex(0)
 
 {
+    SetD3D12RenderDeviceProvider(this);
     for (int i = 0; i < FEngineRenderConfig::GetEngineRenderConfig()->SwapChainBufferCount; i++)
     {
         SwapChainBuffers.push_back(ComPtr<ID3D12Resource>());
@@ -65,10 +66,9 @@ int FWindowsEngine::PostInit()
     
     {
         //
-        FBoxMesh* BoxMesh = new FBoxMesh();
+        FMesh* BoxMesh = FBoxMesh::Create();
     }
-
-    D3DCommandList->Close();
+    
     ANALYSIS_HRESULT(D3DCommandList->Close());
     ID3D12CommandList* CommandLists[] = { D3DCommandList.Get() };
     D3DCommandQueue->ExecuteCommandLists(_countof(CommandLists), CommandLists);
@@ -81,8 +81,12 @@ void FWindowsEngine::Tick(float DeltaTime)
 {
     D3D12_CPU_DESCRIPTOR_HANDLE CurrentSwapBufferView = GetCurrentSwapBufferView();
     D3D12_CPU_DESCRIPTOR_HANDLE CurrentDepthStencilBufferView = GetCurrentDepthStencilBufferView();
-    D3DCommandList->Reset(D3DCommandAllocator.Get(), nullptr);
-    D3DCommandAllocator->Reset();
+    ANALYSIS_HRESULT(D3DCommandAllocator->Reset());
+    for (const auto& element : IRenderingInterface::RenderingInterfaces)
+    {
+        element->PreDraw(DeltaTime);
+    }
+    //D3DCommandList->Reset(D3DCommandAllocator.Get(), nullptr);
     {
         D3D12_RESOURCE_BARRIER Barrier = CD3DX12_RESOURCE_BARRIER::Transition(GetCurrentSwapBuffer(),
            D3D12_RESOURCE_STATE_PRESENT, D3D12_RESOURCE_STATE_RENDER_TARGET);
@@ -104,6 +108,7 @@ void FWindowsEngine::Tick(float DeltaTime)
     for (const auto& element : IRenderingInterface::RenderingInterfaces)
     {
         element->Draw(DeltaTime);
+        element->PostDraw(DeltaTime);
     }
     
     {
@@ -226,11 +231,15 @@ bool FWindowsEngine::InitWindows(const FWinMainCommandParameters& InParameters)
 bool FWindowsEngine::InitDirect3D()
 {
     //D3DDebug
-    ComPtr<ID3D12Debug> D3D12Debug = nullptr;
-    if(SUCCEEDED(D3D12GetDebugInterface(IID_PPV_ARGS(&D3D12Debug))))
+#if defined(_DEBUG) || defined(DEBUG)
     {
-        D3D12Debug->EnableDebugLayer();
+        ComPtr<ID3D12Debug> D3D12DebugController = nullptr;
+        if(SUCCEEDED(D3D12GetDebugInterface(IID_PPV_ARGS(&D3D12DebugController))))
+        {
+            D3D12DebugController->EnableDebugLayer();
+        }
     }
+#endif
     
     CreateDXGIFactory1(IID_PPV_ARGS(&DXGIFactory));
     /*
@@ -295,8 +304,8 @@ bool FWindowsEngine::InitDirect3D()
     MultiSamplingQualityLevels.SampleCount = 4;
     D3DDevice->CheckFeatureSupport(D3D12_FEATURE_MULTISAMPLE_QUALITY_LEVELS, &MultiSamplingQualityLevels, sizeof(MultiSamplingQualityLevels));
     MSAA4xNumQualityLevels = MultiSamplingQualityLevels.NumQualityLevels;
-    SwapChainDesc.SampleDesc.Count = bEnableMSAA4x ? 4 : 1;
-    SwapChainDesc.SampleDesc.Quality = bEnableMSAA4x ? MSAA4xNumQualityLevels - 1 : 0;
+    SwapChainDesc.SampleDesc.Count = GetDXGISampleCount();
+    SwapChainDesc.SampleDesc.Quality = GetDXGISampleQuality();
     //SwapChain.Reset();
     HRESULT SCResult = DXGIFactory->CreateSwapChain(D3DCommandQueue.Get(), &SwapChainDesc, &SwapChain);
     if(FAILED(SCResult))
@@ -355,8 +364,8 @@ bool FWindowsEngine::PostInitDirect3D()
     ResourceDesc.Alignment = 0;
     ResourceDesc.MipLevels = 1;
     ResourceDesc.Format = DepthStencilFormat;
-    ResourceDesc.SampleDesc.Count = bEnableMSAA4x ? 4 : 1;
-    ResourceDesc.SampleDesc.Quality = bEnableMSAA4x ? MSAA4xNumQualityLevels - 1 : 0;
+    ResourceDesc.SampleDesc.Count = GetDXGISampleCount();
+    ResourceDesc.SampleDesc.Quality = GetDXGISampleQuality();
     ResourceDesc.Flags = D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
     ResourceDesc.Layout = D3D12_TEXTURE_LAYOUT_UNKNOWN;
     

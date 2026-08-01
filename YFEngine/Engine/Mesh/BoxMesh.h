@@ -6,8 +6,9 @@ class FBoxMesh : public FMesh
 public:
     FBoxMesh();
     virtual void Init() override;
+    virtual void PreDraw(float DeltaTime) override;
     virtual void Draw(float DeltaTime) override;
+    virtual void PostDraw(float DeltaTime) override;
     void BuildMesh(const FMeshRenderingData& InRenderingData) override;
-
-    static FBoxMesh* Create();
+    static FMesh* Create();
 };

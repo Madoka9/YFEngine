@@ -71,3 +71,44 @@ inline const char* HResultToString(HRESULT hr)
             assert(0); \
         } \
     } while(0)
+
+// ---------------------------------------------------------------------------
+// ANALYSIS_ERROR_BLOB macro
+//   - 针对 D3D 编译/序列化失败时返回的 ErrorBlob 做统一解析和日志
+//   - InResult: D3D API 的返回值
+//   - InErrorBlob: 错误信息 blob，通常是 ComPtr<ID3DBlob>
+//   - 会同时打印 HRESULT 和 ErrorBlob 中的可读错误信息
+// ---------------------------------------------------------------------------
+#define ANALYSIS_ERROR_BLOB(InResult, InErrorBlob) \
+    do { \
+        const HRESULT _blobHrResult = (InResult); \
+        if (FAILED(_blobHrResult)) \
+        { \
+            ID3DBlob* _blobError = (InErrorBlob).Get(); \
+            if (_blobError) \
+            { \
+                const char* _blobErrorText = static_cast<const char*>(_blobError->GetBufferPointer()); \
+                const SIZE_T _blobErrorSize = _blobError->GetBufferSize(); \
+                const char* _blobHrName = HResultToString(_blobHrResult); \
+                if (_blobHrName) \
+                { \
+                    EG_LOG_ERROR("[%s:%d] HRESULT = 0x%08X (%s)\n%.*s", \
+                                 __FUNCTION__, __LINE__, \
+                                 (unsigned int)_blobHrResult, _blobHrName, \
+                                 (int)_blobErrorSize, _blobErrorText); \
+                } \
+                else \
+                { \
+                    EG_LOG_ERROR("[%s:%d] HRESULT = 0x%08X\n%.*s", \
+                                 __FUNCTION__, __LINE__, \
+                                 (unsigned int)_blobHrResult, \
+                                 (int)_blobErrorSize, _blobErrorText); \
+                } \
+                assert(0); \
+            } \
+            else \
+            { \
+                ANALYSIS_HRESULT(_blobHrResult); \
+            } \
+        } \
+    } while(0)

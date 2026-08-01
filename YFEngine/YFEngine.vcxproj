@@ -245,6 +245,7 @@
     <ClCompile Include="Engine\Platform\Windows\WindowsMessageProcessing.cpp" />
     <ClCompile Include="Engine\Rendering\Core\Rendering.cpp" />
     <ClCompile Include="Engine\Rendering\DirectX12\DDSTextureLoader.cpp" />
+    <ClCompile Include="Engine\Shader\Core\Shader.cpp" />
     <ClCompile Include="Libraries\simple_library\private\simple_channel\simple_io_stream\simple_io_stream.cpp" />
     <ClCompile Include="Libraries\simple_library\private\simple_channel\simple_net_channel\simple_channel.cpp" />
     <ClCompile Include="Libraries\simple_library\private\simple_channel\simple_net_connetion\simple_connetion.cpp" />
@@ -307,9 +308,11 @@
     <ClInclude Include="Engine\Mesh\Core\MeshDefinitions.h" />
     <ClInclude Include="Engine\Platform\Windows\WindowsEngine.h" />
     <ClInclude Include="Engine\Platform\Windows\WindowsMessageProcessing.h" />
+    <ClInclude Include="Engine\Rendering\Core\D3D12RenderDeviceProvider.h" />
     <ClInclude Include="Engine\Rendering\Core\Rendering.h" />
     <ClInclude Include="Engine\Rendering\DirectX12\d3dx12.h" />
     <ClInclude Include="Engine\Rendering\DirectX12\DDSTextureLoader.h" />
+    <ClInclude Include="Engine\Shader\Core\Shader.h" />
     <ClInclude Include="Libraries\simple_library\private\simple_channel\simple_net_connetion\simple_connetion_tcp.h" />
     <ClInclude Include="Libraries\simple_library\private\simple_channel\simple_net_connetion\simple_connetion_udp.h" />
     <ClInclude Include="Libraries\simple_library\private\simple_channel\simple_net_drive\simple_net_drive_tcp.h" />
@@ -376,6 +379,9 @@
     <Folder Include="Libraries\simple_library\public\simple_http\" />
     <Folder Include="Libraries\simple_library\public\simple_mysql\" />
     <Folder Include="Libraries\simple_library\public\simple_xml\public\" />
+  </ItemGroup>
+  <ItemGroup>
+    <Content Include="Shaders\TestShader.hlsl" />
   </ItemGroup>
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">

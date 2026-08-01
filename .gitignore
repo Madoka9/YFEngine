@@ -27,6 +27,7 @@ packages/
 *.lib
 *.exp
 *.idb
+*.cso
 
 # --- JetBrains Rider / CLion ---
 .idea/
